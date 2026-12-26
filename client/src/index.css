@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+@theme {
+  --color-stadium: #123B29;
+  --color-lime-live: #A3E635;
+  --color-canvas: #F3F5F1;
+  --color-ink: #16231B;
+}
