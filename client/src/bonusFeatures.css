@@ -1,17 +1,108 @@
-.bonus-panel{margin-top:16px}
-.bonus-body{padding:16px 18px;display:grid;gap:12px;font-size:.9rem;line-height:1.55}
-.bonus-body p{margin:0;overflow-wrap:anywhere}
-.bonus-actions{display:flex;gap:8px;flex-wrap:wrap}
-.bonus-actions>*{flex:1 1 130px}
-.summary-score{background:linear-gradient(125deg,#123b29,#265d42);color:#e4f4df;border-radius:13px;padding:14px 16px;display:grid;gap:4px}
-.summary-score span,.summary-score small{font-size:.76rem;overflow-wrap:anywhere}
-.summary-score strong{font-size:2rem;color:#d9f99d;font-variant-numeric:tabular-nums;line-height:1.2}
-.summary-lead{font-weight:700;color:inherit}
-.summary-highlights{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-.summary-highlights li{display:flex;align-items:flex-start;gap:9px}
-.summary-highlights li>span{flex:0 0 25px;height:25px;border-radius:8px;display:grid;place-items:center;background:#e5efd8;color:#234729;font-weight:800;font-size:.75rem}
-.summary-highlights p{flex:1}
-.offline-snapshot{border:1px solid #c8d3bf;background:#f0f5e8;color:#274431;border-radius:12px;padding:12px 16px;margin:12px 0;font-size:.87rem;line-height:1.5}
-.voice-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.voice-actions button{flex:1 1 auto;font-size:.8rem;min-height:40px}
-.voice-note{font-size:.74rem;line-height:1.45;color:inherit;opacity:.8}
+.bonus-body {
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.bonus-body p {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.bonus-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bonus-actions > * {
+  flex: 1 1 130px;
+}
+
+/* Innings Review / Summary */
+.summary-score {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--hero-bg);
+  color: #f0f7f2;
+  border: 1px solid rgba(180, 243, 74, 0.25);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.summary-score-left span {
+  display: block;
+  font-size: 15px;
+  font-weight: 750;
+  color: #ffffff;
+}
+
+.summary-score-left small,
+.summary-score-right small {
+  display: block;
+  font-size: 11px;
+  color: #b4ccb9;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-score-right {
+  text-align: right;
+}
+
+.summary-score-right strong {
+  display: block;
+  font-size: 28px;
+  font-weight: 850;
+  color: #c9ff6e;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-body .summary-lead {
+  font-weight: 700;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.summary-highlights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.summary-highlights li {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.highlight-num {
+  flex: 0 0 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 850;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-highlights p {
+  flex: 1;
+  color: var(--text-primary);
+  font-size: 13px;
+}

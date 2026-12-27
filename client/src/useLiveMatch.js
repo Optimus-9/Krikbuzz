@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyLiveBall, createLiveView } from './liveMatchState.mjs';
 import { readOfflineScore, writeOfflineScore } from './offlineScore.mjs';
+import { createPresentationGate } from './stadiumEffects.mjs';
 
 const MATCH_ID = 'demo';
 
@@ -17,6 +18,7 @@ export function useLiveMatch() {
   const [connection, setConnection] = useState(() => navigator.onLine ? 'loading' : 'offline');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [liveBall, setLiveBall] = useState(null);
 
   useEffect(() => {
     let disposed = false;
@@ -29,6 +31,38 @@ export function useLiveMatch() {
     let reconnectHead = null;
     let lastActivity = 0;
     let lastSaved = 0;
+    let presentationRequest = null;
+    const presentation = createPresentationGate();
+    function notify(event) {
+      for (const listener of listeners.current) {
+        try { listener(event); } catch (err) { console.warn('Live event listener failed', err); }
+      }
+    }
+    function resetPresentation() {
+      presentationRequest?.abort(); presentationRequest = null;
+      presentation.reset(); setLiveBall(null); notify({ type: 'stadium_reset' });
+    }
+    function armPresentation(ws) {
+      resetPresentation();
+      if (document.visibilityState !== 'visible') return;
+      const request = new AbortController(); presentationRequest = request;
+      const timeout = setTimeout(() => request.abort(), 10000);
+      // The REST head is captured after the socket opens. Anything at/below it
+      // is historical for presentation purposes, regardless of replay speed.
+      void getJSON('/api/matches', request.signal).then(({ matches }) => {
+        if (disposed || socket !== ws || request.signal.aborted || presentationRequest !== request) return;
+        const head = matches.find(m => m.id === MATCH_ID)?.lastSeq;
+        if (Number.isSafeInteger(head)) presentation.arm(Math.max(head, current.lastSeq));
+      }).catch(() => { /* fail silent; never block scores */ }).finally(() => {
+        clearTimeout(timeout);
+        if (presentationRequest === request) presentationRequest = null;
+      });
+    }
+    function onVisibility() {
+      if (disposed) return;
+      if (socket?.readyState === WebSocket.OPEN) armPresentation(socket);
+      else resetPresentation();
+    }
     function save(force = false) {
       if (current && (force || Date.now() - lastSaved >= 8000)) {
         writeOfflineScore(current); lastSaved = Date.now();
@@ -36,6 +70,7 @@ export function useLiveMatch() {
     }
     const onPageHide = () => save(true);
     // A restored snapshot is display-only until the authoritative REST bootstrap succeeds.
+    resetPresentation();
     setView(readOfflineScore());
     setError('');
     setConnection(navigator.onLine ? 'loading' : 'offline');
@@ -57,6 +92,7 @@ export function useLiveMatch() {
     function disconnect(message) {
       const old = socket;
       socket = null;
+      resetPresentation();
       if (current) reconnectHead = current.lastSeq;
       if (old) {
         old.onopen = old.onmessage = old.onerror = old.onclose = null;
@@ -82,6 +118,7 @@ export function useLiveMatch() {
         // OPEN confirms transport, not the end of replay.
         setConnection('connected');
         setError('');
+        armPresentation(ws);
       };
       ws.onmessage = event => {
         if (disposed || socket !== ws) return;
@@ -102,6 +139,9 @@ export function useLiveMatch() {
           current = next;
           setView(next);
           save();
+          if (presentation.accept(ball.seq, performance.now(), document.visibilityState === 'visible')) {
+            setLiveBall(ball); notify({ type: 'stadium_ball', ball });
+          }
         } catch {
           disconnect('Sequence mismatch. Recovering from the last applied ball.');
         }
@@ -154,6 +194,7 @@ export function useLiveMatch() {
       clearTimeout(retryTimer);
       retryTimer = null;
       setConnection('offline');
+      resetPresentation();
       save(true);
       controller?.abort();
       if (socket) disconnect('Network offline. Your last score is preserved.');
@@ -164,6 +205,7 @@ export function useLiveMatch() {
       retryTimer = null;
       if (current) connect(); else bootstrap();
     }
+    document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
@@ -171,6 +213,8 @@ export function useLiveMatch() {
     return () => {
       save(true);
       disposed = true;
+      presentationRequest?.abort();
+      document.removeEventListener('visibilitychange', onVisibility);
       clearTimeout(retryTimer);
       clearInterval(watchdog);
       controller?.abort();
@@ -181,5 +225,5 @@ export function useLiveMatch() {
     };
   }, [attempt]);
 
-  return { view, connection, error, subscribe, retry: () => setAttempt(value => value + 1) };
+  return { view, connection, error, subscribe, liveBall, retry: () => setAttempt(value => value + 1) };
 }
