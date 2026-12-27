@@ -1,200 +1,92 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useLiveMatch } from './useLiveMatch.js';
+import { ballLabel, describeBall } from './liveMatchState.mjs';
 
-const STATUS_META = {
-  checking: {
-    badgeText: 'CHECKING',
-    badgeClass: 'bg-[#16231B] text-white border border-white/25',
-    dotClass: 'bg-[#A3E635]',
-    headline: 'Checking backend readiness...',
-  },
-  ready: {
-    badgeText: 'SERVICE READY',
-    badgeClass: 'bg-[#A3E635] text-[#16231B]',
-    dotClass: 'bg-[#123B29]',
-    headline: 'Express API and MongoDB are ready.',
-  },
-  not_ready: {
-    badgeText: 'NOT READY',
-    badgeClass: 'bg-white text-[#16231B]',
-    dotClass: 'bg-[#B45309]',
-    headline: 'Backend API is reachable, but the service is not ready.',
-  },
-  unreachable: {
-    badgeText: 'UNREACHABLE',
-    badgeClass: 'bg-[#16231B] text-white border border-white/25',
-    dotClass: 'bg-[#DC2626]',
-    headline: 'Unable to reach the backend API.',
-  },
+const connectionLabels = {
+  loading: 'Loading match', connecting: 'Connecting', connected: 'Connected',
+  reconnecting: 'Reconnecting', offline: 'Offline',
 };
 
-export default function App() {
-  const [health, setHealth] = useState({
-    state: 'checking',
-    httpStatus: null,
-    payload: null,
-    error: null,
-    checkedAt: null,
-  });
+function BallChip({ ball }) {
+  const style = ball.isWicket ? 'wicket' : !ball.isLegal ? 'extra' : ball.runs >= 4 ? 'boundary' : '';
+  return <span className={`ball-chip ${style}`} title={`Delivery ${ball.seq}: ${describeBall(ball)}`}>{ballLabel(ball)}</span>;
+}
 
-  const checkHealth = useCallback(async (signal) => {
-    setHealth((prev) => ({
-      ...prev,
-      state: 'checking',
-      error: null,
-    }));
-
-    try {
-      const response = await fetch('/api/health', {
-        signal,
-        headers: { Accept: 'application/json' },
-      });
-
-      const rawText = await response.text();
-      let parsed = null;
-      try {
-        parsed = rawText ? JSON.parse(rawText) : null;
-      } catch {
-        parsed = null;
-      }
-
-      const checkedAt = new Date().toLocaleTimeString();
-
-      if (response.ok && parsed?.status === 'ok') {
-        setHealth({
-          state: 'ready',
-          httpStatus: response.status,
-          payload: rawText,
-          error: null,
-          checkedAt,
-        });
-        return;
-      }
-
-      setHealth({
-        state: 'not_ready',
-        httpStatus: response.status,
-        payload: rawText || `HTTP ${response.status}`,
-        error: parsed?.error || `Unexpected response (HTTP ${response.status}).`,
-        checkedAt,
-      });
-    } catch (err) {
-      if (err.name === 'AbortError') {
-        return;
-      }
-      setHealth({
-        state: 'unreachable',
-        httpStatus: null,
-        payload: null,
-        error: err.message || 'Network request failed.',
-        checkedAt: new Date().toLocaleTimeString(),
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    checkHealth(controller.signal);
-    return () => controller.abort();
-  }, [checkHealth]);
-
-  const meta = STATUS_META[health.state];
-
+function Scoreboard({ match, balls, latestBall }) {
+  const score = match.scoreboard;
+  const latestInningsBall = [...balls].reverse().find(ball => ball.innings === match.innings);
+  const displayOver = latestInningsBall?.over;
+  const currentBalls = balls.filter(ball => ball.innings === match.innings && ball.over === displayOver);
   return (
-    <div className="min-h-screen bg-[#F3F5F1] text-[#16231B]">
-      <header className="bg-[#123B29] text-white border-b-4 border-[#A3E635]">
-        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-block w-2.5 h-2.5 bg-[#A3E635]" aria-hidden="true" />
-            <span className="text-base font-bold tracking-tight">Krikbuzz Live</span>
-            <span className="text-[11px] font-semibold uppercase tracking-wider px-1.5 py-0.5 border border-white/25 text-white/90">
-              Foundation
-            </span>
-          </div>
+    <section className="scoreboard" aria-labelledby="score-heading">
+      <div className="score-top"><span className="eyebrow light">T10 · SIMULATED MATCH</span><span>Match {match.cycle} / Innings {match.inningsNumber}</span></div>
+      <h1 id="score-heading">{match.battingTeam?.name?.replace(' (Simulated)', '')} <span>vs {match.bowlingTeam?.shortName}</span></h1>
+      <div className="score-line">
+        <div className="score-value" aria-label={`${score.runs} runs, ${score.wickets} wickets`}><span className="score-runs" key={`runs-${score.runs}`}>{score.runs}</span><span className="score-wickets" key={`wickets-${score.wickets}`}>/{score.wickets}</span></div>
+        <div className="score-details"><strong>{score.overs}</strong> overs <span>Run rate <strong>{Number(score.runRate).toFixed(2)}</strong></span></div>
+      </div>
+      {score.target != null && <p className="chase">Target {score.target} · {Math.max(0, score.target - score.runs)} needed from {Math.max(0, match.oversPerInnings * 6 - score.legalBalls)} balls</p>}
+      {latestBall?.inningsCompleted && <p className="chase">{latestBall.matchCompleted ? 'Match complete · next match starting' : 'Innings complete · change of innings'}</p>}
+      <div className="over-strip">
+        <span>{displayOver ? `OVER ${displayOver}` : 'NEXT OVER'}</span>
+        <div className="ball-row">{currentBalls.length ? currentBalls.map(ball => <BallChip key={ball.seq} ball={ball} />) : <span className="quiet-light">Waiting for deliveries</span>}</div>
+      </div>
+    </section>
+  );
+}
 
-          <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold tracking-wide ${meta.badgeClass}`}
-            data-testid="connection-badge"
-          >
-            <span className={`w-2 h-2 rounded-full ${meta.dotClass}`} aria-hidden="true" />
-            {meta.badgeText}
-          </span>
-        </div>
-      </header>
+function Scorecard({ match }) {
+  return (
+    <section className="panel" aria-labelledby="batting-heading">
+      <div className="panel-heading"><div><p className="eyebrow">Scorecard</p><h2 id="batting-heading">Batting</h2></div><span className="muted">{match.battingTeam?.shortName}</span></div>
+      <div className="table-wrap">
+        <table><thead><tr><th scope="col">Batter</th><th scope="col">R</th><th scope="col">B</th><th scope="col">4s</th><th scope="col">6s</th></tr></thead>
+          <tbody>{match.batters.map(batter => <tr key={batter.id}><th scope="row">{batter.name}<small>{batter.out ? 'Out' : batter.onStrike ? 'On strike' : 'Not out'}</small></th><td className="strong">{batter.runs}</td><td>{batter.balls}</td><td>{batter.fours}</td><td>{batter.sixes}</td></tr>)}</tbody>
+        </table>
+      </div>
+      <div className="panel-footer"><span>Extras <strong>{match.scoreboard.extras}</strong></span><span>Total <strong>{match.scoreboard.runs}/{match.scoreboard.wickets}</strong></span></div>
+    </section>
+  );
+}
 
-      <main className="max-w-2xl mx-auto px-4 py-6 space-y-4">
-        <section
-          aria-labelledby="backend-status-heading"
-          className="bg-white border border-[#D4DDD6]"
-        >
-          <div className="px-4 py-3 border-b border-[#E3EAE4] flex items-center justify-between gap-3">
-            <div>
-              <h1 id="backend-status-heading" className="text-sm font-bold uppercase tracking-wider text-[#123B29]">
-                Backend Connection Status
-              </h1>
-              <p className="text-sm text-[#16231B] mt-0.5">{meta.headline}</p>
-            </div>
+function DeliveryFeed({ balls }) {
+  const [expanded, setExpanded] = useState(false);
+  const rows = [...balls].reverse().slice(0, expanded ? 80 : 16);
+  return (
+    <section className="panel feed" aria-labelledby="feed-heading">
+      <div className="panel-heading"><div><p className="eyebrow">Ball by ball</p><h2 id="feed-heading">Live match feed</h2></div><span className="muted">Latest first</span></div>
+      {rows.length === 0 ? <p className="empty">No deliveries yet. The next ball will appear here automatically.</p> :
+        <ol className="feed-list">{rows.map(ball => <li key={ball.seq}>
+          <div className="feed-position"><strong>{ball.score.overs}</strong><span>#{ball.seq}</span></div>
+          <BallChip ball={ball} />
+          <div className="feed-copy"><p>{describeBall(ball)}</p><small>Innings {ball.inningsNumber} · {ball.score.runs}/{ball.score.wickets}{ball.overCompleted ? ' · Over complete' : ''}</small></div>
+        </li>)}</ol>}
+      {balls.length > 16 && <button className="text-button" onClick={() => setExpanded(value => !value)}>{expanded ? 'Show fewer deliveries' : 'Show more recent deliveries'}</button>}
+      <p className="feed-note">Factual delivery updates. AI commentary will be added separately.</p>
+    </section>
+  );
+}
 
-            <button
-              type="button"
-              onClick={() => checkHealth()}
-              disabled={health.state === 'checking'}
-              className="shrink-0 bg-[#123B29] text-white text-xs font-semibold uppercase tracking-wider px-3 py-2 hover:bg-[#1A523A] focus:outline-none focus:ring-2 focus:ring-[#A3E635] disabled:opacity-50 cursor-pointer"
-            >
-              {health.state === 'checking' ? 'Checking' : 'Recheck'}
-            </button>
-          </div>
-
-          {health.error && (
-            <div
-              role="alert"
-              className="px-4 py-2.5 bg-[#FEF3C7] border-b border-[#F59E0B]/40 text-xs text-[#16231B]"
-            >
-              <span className="font-semibold">Reported detail: </span>
-              <span className="font-mono break-all">{health.error}</span>
-            </div>
-          )}
-
-          <dl className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#E3EAE4] text-xs">
-            <div className="px-4 py-3 space-y-2">
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#4B5E52] font-medium">Endpoint</dt>
-                <dd className="font-mono font-semibold">GET /api/health</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#4B5E52] font-medium">HTTP Status</dt>
-                <dd className="font-mono tabular-nums font-semibold">
-                  {health.httpStatus ?? '—'}
-                </dd>
-              </div>
-            </div>
-
-            <div className="px-4 py-3 space-y-2">
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#4B5E52] font-medium">Payload</dt>
-                <dd className="font-mono truncate max-w-[14rem]" title={health.payload || ''}>
-                  {health.payload ?? '—'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#4B5E52] font-medium">Last Checked</dt>
-                <dd className="font-mono tabular-nums">{health.checkedAt ?? '—'}</dd>
-              </div>
-            </div>
-          </dl>
-        </section>
-
-        <section
-          aria-labelledby="match-feed-heading"
-          className="bg-white border border-[#D4DDD6] px-4 py-3"
-        >
-          <h2 id="match-feed-heading" className="text-xs font-bold uppercase tracking-wider text-[#4B5E52]">
-            Match Broadcast Feed
-          </h2>
-          <p className="text-sm text-[#16231B] mt-1">
-            No live match data is available yet. Cricket match state, real-time WebSocket updates (<code className="font-mono text-xs">/ws</code>), and scorecards will be implemented in later tasks.
-          </p>
-        </section>
+export default function App() {
+  const { view, connection, error, retry } = useLiveMatch();
+  const connected = connection === 'connected';
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#match-content">Skip to match</a>
+      <header className="site-header"><div className="header-inner">
+        <div className="brand"><span className="brand-mark" aria-hidden="true">K</span><span>Krikbuzz <strong>Live</strong><small>THE MATCH CENTRE</small></span></div>
+        <span className={`connection ${connected ? 'is-connected' : ''}`} role="status" data-testid="connection-badge"><i aria-hidden="true" />{connectionLabels[connection]}</span>
+      </div></header>
+      <main id="match-content" className="match-content">
+        <div className="match-intro"><div><p className="eyebrow">Match centre / Demo</p><h2>Every ball. As it happens.</h2></div><span className="simulation-tag">Simulated cricket</span></div>
+        {error && <div className="notice" role="status"><p>{error}</p><button onClick={retry}>Reload match</button></div>}
+        {!view ? <section className="panel loading-panel" aria-busy={connection === 'loading'}><h1>{connection === 'offline' ? 'You are offline' : 'Getting the match ready'}</h1><p>{connection === 'offline' ? 'Reconnect to the internet to load the scoreboard.' : 'Connecting to the live score service. Scores will appear once data is available.'}</p>{connection !== 'loading' && <button className="primary-button" onClick={retry}>Retry</button>}</section> : <>
+          <Scoreboard match={view.match} balls={view.balls} latestBall={view.latestBall} />
+          <div className="stream-meta"><span>{connected ? 'WebSocket connected' : 'Last known score'} · Delivery #{view.lastSeq}</span><span>{view.recovered > 0 ? `${view.recovered} deliveries applied since reconnect` : 'Updates automatically'}</span></div>
+          <div className="match-grid"><DeliveryFeed balls={view.balls} /><aside><Scorecard match={view.match} /></aside></div>
+        </>}
       </main>
+      <footer className="site-footer">Krikbuzz Live · Simulated matches, not real-world cricket scores.</footer>
     </div>
   );
 }

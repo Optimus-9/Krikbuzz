@@ -38,6 +38,8 @@ export function createMatchSimulator({
   let timer = null;
   let inFlightPromise = null;
   const listeners = new Set();
+  const resyncListeners = new Set();
+  let recoveryRequired = false;
 
   function emitDelivery(publicDelivery) {
     for (const listener of listeners) {
@@ -56,7 +58,7 @@ export function createMatchSimulator({
     }
   }
 
-  function scheduleNext() {
+  function scheduleNext(delay = intervalMs) {
     clearTimer();
     if (!running) {
       return;
@@ -66,15 +68,17 @@ export function createMatchSimulator({
       if (!running) {
         return;
       }
+      const startedAt = performance.now();
       try {
         await step();
       } catch (err) {
         logger.error?.('[sim] Tick failed:', err?.message || err);
       }
       if (running) {
-        scheduleNext();
+        // Subtract the time spent writing this ball; never overlap writes.
+        scheduleNext(Math.max(0, intervalMs - (performance.now() - startedAt)));
       }
-    }, intervalMs);
+    }, delay);
 
     if (typeof timer.unref === 'function') {
       timer.unref();
@@ -90,12 +94,21 @@ export function createMatchSimulator({
     if (!latest) {
       committedState = createInitialMatchState({ matchId });
       recovered = true;
+      recoveryRequired = false;
       return committedState;
     }
 
-    const cycleDeliveries = await repository.findByCycle(matchId, latest.cycle);
-    committedState = reconstructCycleState(cycleDeliveries, { matchId });
+    const cycleDeliveries = await repository.findByCycle(matchId, latest.cycle, latest.cycleStartSeq, latest.seq);
+    if (!cycleDeliveries.length || cycleDeliveries[0].seq !== latest.cycleStartSeq ||
+        cycleDeliveries.at(-1).seq !== latest.seq ||
+        cycleDeliveries.some((ball, index) => ball.seq !== latest.cycleStartSeq + index)) {
+      throw new Error('Cannot recover: incomplete or unordered durable cycle.');
+    }
+    const restored = reconstructCycleState(cycleDeliveries, { matchId });
+    if (restored.lastSeq !== latest.seq) throw new Error('Recovered sequence does not match durable head.');
+    committedState = restored;
     recovered = true;
+    recoveryRequired = false;
     return committedState;
   }
 
@@ -111,6 +124,7 @@ export function createMatchSimulator({
     }
 
     const run = (async () => {
+      if (recoveryRequired) await recover();
       const outcome =
         deterministicOutcome !== undefined
           ? deterministicOutcome
@@ -125,6 +139,12 @@ export function createMatchSimulator({
         logger.error?.(
           `[sim] Failed to persist delivery seq=${delivery.seq}: ${insertErr?.message || insertErr}. Recovering durable head.`
         );
+        recovered = false;
+        recoveryRequired = true;
+        // The failed write might have committed. Existing sockets must replay.
+        for (const listener of resyncListeners) {
+          try { listener(); } catch (err) { logger.error?.('[sim] Resync listener error:', err?.message || err); }
+        }
         try {
           await recover();
         } catch (recoverErr) {
@@ -197,6 +217,11 @@ export function createMatchSimulator({
     };
   }
 
+  function onResync(listener) {
+    resyncListeners.add(listener);
+    return () => resyncListeners.delete(listener);
+  }
+
   return {
     recover,
     step,
@@ -206,5 +231,7 @@ export function createMatchSimulator({
     getState,
     isRunning,
     onDelivery,
+    onResync,
+    isReady: () => recovered && !recoveryRequired,
   };
 }
