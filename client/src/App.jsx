@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLiveMatch } from './useLiveMatch.js';
 import { ballLabel, describeBall } from './liveMatchState.mjs';
+import { AuthPanel, PredictionPanel, LeaderboardPanel, useFanAuth } from './FanFeatures.jsx';
 
 const connectionLabels = {
   loading: 'Loading match', connecting: 'Connecting', connected: 'Connected',
@@ -68,7 +69,8 @@ function DeliveryFeed({ balls }) {
 }
 
 export default function App() {
-  const { view, connection, error, retry } = useLiveMatch();
+  const { view, connection, error, retry, subscribe } = useLiveMatch();
+  const auth = useFanAuth(connection);
   const connected = connection === 'connected';
   return (
     <div className="app-shell">
@@ -83,7 +85,7 @@ export default function App() {
         {!view ? <section className="panel loading-panel" aria-busy={connection === 'loading'}><h1>{connection === 'offline' ? 'You are offline' : 'Getting the match ready'}</h1><p>{connection === 'offline' ? 'Reconnect to the internet to load the scoreboard.' : 'Connecting to the live score service. Scores will appear once data is available.'}</p>{connection !== 'loading' && <button className="primary-button" onClick={retry}>Retry</button>}</section> : <>
           <Scoreboard match={view.match} balls={view.balls} latestBall={view.latestBall} />
           <div className="stream-meta"><span>{connected ? 'WebSocket connected' : 'Last known score'} · Delivery #{view.lastSeq}</span><span>{view.recovered > 0 ? `${view.recovered} deliveries applied since reconnect` : 'Updates automatically'}</span></div>
-          <div className="match-grid"><DeliveryFeed balls={view.balls} /><aside><Scorecard match={view.match} /></aside></div>
+          <div className="match-grid"><DeliveryFeed balls={view.balls} /><aside><Scorecard match={view.match} /><AuthPanel auth={auth} /><PredictionPanel key={auth.user?.id || 'guest'} auth={auth} match={view.match} connection={connection} subscribe={subscribe} /><LeaderboardPanel connection={connection} subscribe={subscribe} user={auth.user} /></aside></div>
         </>}
       </main>
       <footer className="site-footer">Krikbuzz Live · Simulated matches, not real-world cricket scores.</footer>

@@ -40,6 +40,7 @@ export function createMatchSimulator({
   const listeners = new Set();
   const resyncListeners = new Set();
   let recoveryRequired = false;
+  let startingOver = null;
 
   function emitDelivery(publicDelivery) {
     for (const listener of listeners) {
@@ -125,6 +126,8 @@ export function createMatchSimulator({
 
     const run = (async () => {
       if (recoveryRequired) await recover();
+      // Lock the first attempt before generating its outcome or yielding to I/O.
+      startingOver = Math.floor(committedState.legalBalls / 6) + 1;
       const outcome =
         deterministicOutcome !== undefined
           ? deterministicOutcome
@@ -156,6 +159,7 @@ export function createMatchSimulator({
       }
 
       committedState = nextState;
+      startingOver = null;
       const publicDelivery = toPublicDelivery(persisted || delivery);
       emitDelivery(publicDelivery);
       return publicDelivery;
@@ -166,6 +170,7 @@ export function createMatchSimulator({
       return await run;
     } finally {
       inFlightPromise = null;
+      startingOver = null;
     }
   }
 
@@ -233,5 +238,7 @@ export function createMatchSimulator({
     onDelivery,
     onResync,
     isReady: () => recovered && !recoveryRequired,
+    getStartingOver: () => startingOver,
+    isStepping: () => inFlightPromise !== null,
   };
 }

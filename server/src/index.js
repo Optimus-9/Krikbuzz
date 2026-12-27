@@ -6,9 +6,14 @@ import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { loadEnv } from './config/env.js';
 import { createDeliveryRepository } from './repositories/deliveryRepository.js';
 import { createMatchSimulator } from './services/matchSimulator.js';
+import { User } from './models/User.js';
+import { Prediction } from './models/Prediction.js';
+import { createAuthService } from './services/authService.js';
+import { createPredictionService } from './services/predictionService.js';
 
 async function startServer() {
   const env = loadEnv();
+  const auth = createAuthService({ User, secret: process.env.JWT_SECRET });
   const isApiOnlyDev = process.argv.includes('--api-only');
   const serveClient = !isApiOnlyDev;
 
@@ -22,27 +27,38 @@ async function startServer() {
     try {
       await deliveryRepository.ensureIndexes();
       await simulator.recover();
-      await simulator.start();
+      await User.createIndexes();
+      await Prediction.createIndexes();
+      await auth.seedAdmin(process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD);
     } catch (err) {
-      console.error('[sim] Failed to recover/start simulator:', err?.message || err);
+      console.error('[server] Failed to initialize match or indexes:', err?.name || 'Error');
+      throw new Error('Startup initialization failed. Check database and admin configuration.');
     }
   } else {
     console.warn('[sim] Database not ready; simulator timer will not start.');
   }
 
+  let hub;
+  const predictions = createPredictionService({ Prediction, simulator, repository: deliveryRepository,
+    broadcast: (matchId, event) => hub?.broadcast(matchId, event) });
   const app = createApp({
+    auth, predictions, simulator,
     serveClient,
     getMatchState: () => simulator.getState(),
     getBallsSince: (matchId, since) => deliveryRepository.findSince(matchId, since),
   });
 
   const server = createServer(app);
-  const hub = createWebSocketHub({
+  hub = createWebSocketHub({
     server,
     simulator,
     readPage: async (matchId, after, through, limit) =>
       (await deliveryRepository.findRange(matchId, after, through, limit)).map(toPublicDelivery),
   });
+  if (dbResult.connected) {
+    predictions.start();
+    await simulator.start();
+  }
   server.listen(env.port, env.host, () => {
     console.log(`[server] Listening on http://${env.host}:${env.port}`);
   });
@@ -59,6 +75,7 @@ async function startServer() {
     console.log(`[server] Received ${signal}. Shutting down gracefully...`);
     await hub.close();
     await simulator.stop();
+    await predictions.stop();
     server.close(async () => {
       await disconnectDatabase();
       process.exit(0);

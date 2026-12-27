@@ -1,0 +1,32 @@
+.match-grid aside { display: grid; gap: 16px; min-width: 0; }
+.fan-panel .panel-heading h2 { overflow-wrap: anywhere; }
+.fan-body { padding: 16px 18px; display: grid; gap: 12px; font-size: 13px; min-width: 0; }
+.fan-body p { margin: 0; color: #53665a; line-height: 1.55; }
+.fan-tag { background: #eaf4dc; color: #254c24; border-radius: 999px; padding: 6px 9px; font-size: 10px; font-weight: 750; white-space: nowrap; text-transform: capitalize; }
+.fan-form label { display: grid; gap: 5px; font-size: 12px; font-weight: 650; color: #254331; }
+.fan-form input { width: 100%; min-width: 0; min-height: 43px; border: 1px solid #cbd9cd; border-radius: 8px; padding: 10px; background: #fafcf9; font: inherit; color: #16231b; }
+.fan-form input:focus { outline: 2px solid #538522; outline-offset: 1px; }
+.fan-tabs { display: flex; gap: 5px; padding: 4px; background: #edf2eb; border-radius: 10px; }
+.fan-tabs button { flex: 1; border: 0; border-radius: 7px; min-height: 42px; font-size: 12px; font-weight: 750; color: #365441; }
+.fan-tabs button[aria-pressed=true] { background: white; color: #123b29; box-shadow: 0 2px 5px #123b2914; }
+.fan-secondary { min-height: 42px; border: 1px solid #cbd9cd; border-radius: 8px; font-size: 12px; color: #254331; font-weight: 700; background: #fafcf9; }
+.fan-panel button:disabled { opacity: .65; cursor: not-allowed; }
+.fan-body .fan-hint { background: #edf4e8; color: #254c24; padding: 10px; border-radius: 8px; }
+.fan-body .fan-error, .fan-error { color: #942e22; font-size: 12px; overflow-wrap: anywhere; }
+.prediction-status { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: #315d28; }
+.bucket-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.bucket-grid button { display: grid; place-items: center; min-height: 66px; border-radius: 10px; border: 1px solid #c8ddbc; background: linear-gradient(145deg,#f7faf4,#eaf4dc); color: #123b29; font-size: 20px; font-weight: 800; transition: transform .15s ease, background .15s ease; }
+.bucket-grid button:not(:disabled):hover { transform: translateY(-2px); background: #d5f3a8; }
+.bucket-grid button[aria-pressed=true] { background: #a3e635; border-color: #79af17; opacity: 1; }
+.bucket-grid small { display: block; font-size: 10px; font-weight: 600; }
+.prediction-history { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid #e5ebe4; }
+.prediction-history h3 { margin: 0; font-weight: 750; font-size: 12px; }
+.prediction-history > div { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #4d6254; }
+.prediction-history strong { white-space: nowrap; color: #254c24; }
+.leaderboard-list { padding: 0; margin: 0; list-style: none; max-height: 400px; overflow-y: auto; }
+.leaderboard-list li { display: grid; grid-template-columns: 28px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 12px 15px; border-bottom: 1px solid #edf1ec; font-size: 13px; overflow-wrap: anywhere; }
+.rank-number { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 750; color: #4e6859; }
+.leaderboard-list li:first-child .rank-number { color: #8d6000; }
+.leaderboard-list li small { display: block; font-size: 10px; color: #586b5d; font-weight: 500; }
+.rank-points { font-size: 18px; text-align: right; color: #123b29; font-variant-numeric: tabular-nums; }
+.own-rank { background: #f1f8e7; }

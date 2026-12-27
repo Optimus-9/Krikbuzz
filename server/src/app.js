@@ -6,12 +6,17 @@ import { getDatabaseStatus } from './config/db.js';
 import { createInitialMatchState, toPublicMatchState } from './engine/cricketEngine.js';
 import { createHealthRouter } from './routes/health.js';
 import { createMatchesRouter } from './routes/matches.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createFanMatchesRouter } from './routes/fanMatches.js';
 
 /**
  * Builds and configures the Express application.
  */
 export function createApp(options = {}) {
   const {
+    auth = null,
+    predictions = null,
+    simulator = null,
     getHealthStatus = getDatabaseStatus,
     getMatchState = () => toPublicMatchState(createInitialMatchState()),
     getBallsSince = async () => [],
@@ -26,6 +31,10 @@ export function createApp(options = {}) {
 
   // API routes
   app.use('/api/health', createHealthRouter(getHealthStatus));
+  if (auth) app.use('/api/auth', createAuthRouter(auth));
+  if (auth && predictions && simulator) {
+    app.use('/api/matches', createFanMatchesRouter({ auth, predictions, simulator }));
+  }
   app.use('/api/matches', createMatchesRouter({ getMatchState, getBallsSince }));
 
   // Keep unknown /api requests returning JSON rather than falling through to SPA HTML
@@ -65,5 +74,12 @@ export function createApp(options = {}) {
     });
   }
 
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    if (err.status === 400 || err.status === 413) return res.status(err.status).json({ error: 'Invalid or oversized request.' });
+    // Do not return database error details or credentials to callers.
+    console.error('[api] Request failed:', err.name || 'Error');
+    return res.status(500).json({ error: 'Request failed. Please try again.' });
+  });
   return app;
 }

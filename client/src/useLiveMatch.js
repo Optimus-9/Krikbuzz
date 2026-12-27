@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyLiveBall, createLiveView } from './liveMatchState.mjs';
 
 const MATCH_ID = 'demo';
@@ -10,6 +10,8 @@ async function getJSON(path, signal) {
 }
 
 export function useLiveMatch() {
+  const listeners = useRef(new Set());
+  const subscribe = useCallback(listener => { listeners.current.add(listener); return () => listeners.current.delete(listener); }, []);
   const [view, setView] = useState(null);
   const [connection, setConnection] = useState('loading');
   const [error, setError] = useState('');
@@ -76,7 +78,12 @@ export function useLiveMatch() {
         if (disposed || socket !== ws) return;
         try {
           const ball = JSON.parse(event.data);
-          if (ball.type !== 'ball') return; // Future chat/AI events are separate.
+          if (ball.type !== 'ball') {
+            for (const listener of listeners.current) {
+              try { listener(ball); } catch (err) { console.warn('Live event listener failed', err); }
+            }
+            return;
+          }
           const next = applyLiveBall(current, ball);
           if (next === current) return;
           lastActivity = Date.now();
@@ -159,5 +166,5 @@ export function useLiveMatch() {
     };
   }, [attempt]);
 
-  return { view, connection, error, retry: () => setAttempt(value => value + 1) };
+  return { view, connection, error, subscribe, retry: () => setAttempt(value => value + 1) };
 }
