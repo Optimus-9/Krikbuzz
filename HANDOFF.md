@@ -112,3 +112,32 @@ Copy `.env.example` to `.env` locally, and configure the same keys in Render:
 - **Atlas storage growth**: Unbounded append-only `Delivery` history grows over time (~1 delivery every `2.8s` ≈ `30,857` docs/day); monitor free-tier Atlas storage and plan retention/archival later.
 - **Full-history replay**: `GET /api/matches/:id/balls?since=0` does not truncate history, so very large logs should be bounded by client `since` cursor or future streaming/archival.
 - **Live MongoDB Atlas integration tests not run**: Automated simulator/API tests used an in-memory mocked repository. Real Atlas read/write/unique-index behavior and restart recovery against live MongoDB remain unverified in this environment.
+
+
+---
+
+# Task 06D — Krikbuzz Live Premium UI/UX Transformation
+
+## 1. Files Changed (Frontend Only)
+- **Added**:
+  - `client/src/TeamBadge.jsx` — Deterministic geometric SVG crests for simulated teams.
+  - `client/src/ScoreboardHero.jsx` — Broadcast hero scoreboard, `BallChip`, innings progress bar, chase/RRR strip, live-only boundary/wicket celebrations (suppressed on bootstrap, replay, reconnect recovery, and offline snapshots).
+  - `client/src/AnalyticsPanels.jsx` — Responsive SVG cumulative run progression chart, over-by-over run bars with wicket markers, and boundary/delivery breakdown with explicit recent-ball coverage labeling.
+- **Modified**:
+  - `client/index.html` — Dark-first `data-theme="dark"` default, theme-color meta, and pre-paint localStorage theme loader.
+  - `client/src/App.jsx` — Sticky branded header with SVG logo mark, desktop section nav, connection status badge (`data-testid="connection-badge"`), dark/light theme toggle (`data-testid="theme-toggle"`), account quick-access chip, mobile bottom navigation bar (`Live`, `Stats`, `Predict`, `Chat`, `AI`), enhanced scorecard (strike rates + proportional run bars), color-coded ball-by-ball commentary feed with AI vs factual labels, loading skeletons, and clearer offline/reconnecting snapshot banner.
+  - `client/src/FanFeatures.jsx` — Enhanced signed-in account card, interactive prediction bucket cards (`0-5`, `6-10`, `11+`) with explicit `Open` / `Submitted` / `Locked` / `Settled` / `Void` status states and earned points summary, and top-three ranked leaderboard hierarchy with current-user highlight.
+  - `client/src/MatchAI.jsx` — Refined chat bubbles/composer, upgraded Ask the match UI with verified numerical highlighting (no `dangerouslySetInnerHTML`), loading skeleton, refusal state styling, provenance and sequence metadata badges, preserved voice recognition and speech synthesis controls.
+  - `client/src/BonusFeatures.jsx` — Upgraded innings review section with 3 numbered grounded highlights, install prompt card, and wicket alerts card.
+  - `client/src/index.css`, `client/src/fanFeatures.css`, `client/src/matchAI.css`, `client/src/bonusFeatures.css` — Full dark-first CSS custom property design system (`#07130E`, `#0C1D15`, `#13281D`, `#19382A`, `#16855B`, `#B4F34A`, `#F0F7F2`, `#9AB2A2`, accessible coral/red) with persisted light theme, system font stacks, responsive breakpoints (`360px`–`1440px`), and `prefers-reduced-motion` support.
+
+## 2. Commands & Actual Results
+| Command | Result | Observed Output Summary |
+| --- | --- | --- |
+| `npm.cmd test` | Passed (`0`) | `69/69` tests passed across `4` suites (`0` failed, `0` skipped, `duration_ms 1912.38`). |
+| `npm.cmd run build` | Passed (`0`) | `vite v6.4.6` transformed `41` modules in `1.22s` into `client/dist/index.html` (`1.16 kB`), `client/dist/assets/index-QTw95Jb-.css` (`41.75 kB`), `client/dist/assets/index-DB4yEp42.js` (`285.06 kB`). |
+
+## 3. Limitations & Unverified Checks
+- Interactive browser visual inspection (desktop/mobile screenshots and live interaction tests at 360px/390px/768px/1024px/1440px) was **not performed** in this turn.
+- No server-side files, database schemas, WebSocket logic, PWA service worker, or push transport were modified.
+- No git commit, push, or deployment was performed.
