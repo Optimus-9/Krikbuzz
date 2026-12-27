@@ -3,7 +3,9 @@ import path from 'node:path';
 import express from 'express';
 import { CLIENT_DIST_DIR } from './config/env.js';
 import { getDatabaseStatus } from './config/db.js';
+import { createInitialMatchState, toPublicMatchState } from './engine/cricketEngine.js';
 import { createHealthRouter } from './routes/health.js';
+import { createMatchesRouter } from './routes/matches.js';
 
 /**
  * Builds and configures the Express application.
@@ -11,6 +13,8 @@ import { createHealthRouter } from './routes/health.js';
 export function createApp(options = {}) {
   const {
     getHealthStatus = getDatabaseStatus,
+    getMatchState = () => toPublicMatchState(createInitialMatchState()),
+    getBallsSince = async () => [],
     clientDistDir = CLIENT_DIST_DIR,
     serveClient = process.env.NODE_ENV === 'production',
   } = options;
@@ -22,6 +26,7 @@ export function createApp(options = {}) {
 
   // API routes
   app.use('/api/health', createHealthRouter(getHealthStatus));
+  app.use('/api/matches', createMatchesRouter({ getMatchState, getBallsSince }));
 
   // Keep unknown /api requests returning JSON rather than falling through to SPA HTML
   app.use('/api', (req, res) => {
