@@ -1,4 +1,4 @@
-// Smoke test against a running LOCAL server and the development database.
+// Smoke test against local development or the explicitly approved production origin.
 // Creates two test fans and real predictions. Never prints passwords or tokens.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -6,8 +6,15 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { WebSocket } from 'ws';
 const base = new URL(process.argv[2] || 'http://localhost:5000');
-if (!['localhost','127.0.0.1','[::1]'].includes(base.hostname)) throw new Error('Use this smoke test only against the local development server.');
-dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
+const isLocal = ['localhost','127.0.0.1','[::1]'].includes(base.hostname);
+const production = !isLocal;
+const productionOrigin = 'https://krikbuzz-2bj3.onrender.com';
+if (production && (!process.argv.includes('--production') || base.origin !== productionOrigin ||
+    base.username || base.password || base.pathname !== '/' || base.search || base.hash)) {
+  throw new Error(`Remote smoke tests require the exact ${productionOrigin} URL and --production.`);
+}
+if (production) console.warn('PRODUCTION TEST: creates clearly labeled test fans and records; no automatic cleanup.');
+if (isLocal) dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
 const match = '/api/matches/demo';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const buckets = ['0-5','6-10','11+'];
@@ -15,12 +22,12 @@ let ws;
 async function request(path, { token, body } = {}) {
   const response = await fetch(new URL(path, base), { method: body === undefined ? 'GET' : 'POST',
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : {'Content-Type':'application/json'}) },
-    ...(body === undefined ? {} : {body:JSON.stringify(body)}), signal:AbortSignal.timeout(15000) });
+    ...(body === undefined ? {} : {body:JSON.stringify(body)}), redirect:'error', signal:AbortSignal.timeout(15000) });
   return {status:response.status,data:await response.json()};
 }
 function expect(result, code) { assert.equal(result.status, code, `Expected HTTP ${code}, got ${result.status}: ${result.data?.error || ''}`); return result.data; }
 async function createFan(name) {
-  const credentials = {email:`test-${randomBytes(8).toString('hex')}@example.com`,password:randomBytes(18).toString('hex'),name};
+  const credentials = {email:`test-${randomBytes(8).toString('hex')}@example.com`,password:randomBytes(18).toString('hex'),name:production ? `QA - ${name}` : name};
   const {token,user} = expect(await request('/api/auth/signup',{body:{...credentials,role:'admin'}}),201);
   assert.equal(user.role,'fan'); assert.ok(!('passwordHash' in user));
   return {credentials,token,user};
@@ -76,7 +83,9 @@ try {
   assert.equal(rankings.find(row=>row.userId===fan.user.id)?.points,result.points);
   await until(()=>events.some(e=>e.leaderboard.some(r=>r.userId===fan.user.id&&r.points===result.points)),15000);
   console.log(`Settlement PASS: ${result.actualRuns} runs, ${result.actualBucket}, +${result.points} points; REST and WebSocket leaderboard agree.`);
-  if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+  if (production) {
+    console.log('Admin success path skipped in production; verify privately if needed. Fan/admin rejection already passed.');
+  } else if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
     const admin=expect(await request('/api/auth/login',{body:{email:process.env.ADMIN_EMAIL,password:process.env.ADMIN_PASSWORD}}),200);
     assert.equal(admin.user.role,'admin');
     await until(async()=>{const r=await request(match+'/simulate',{token:admin.token,body:{}});if(r.status===409)return null;expect(r,200);return true;},15000);

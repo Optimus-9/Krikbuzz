@@ -1,18 +1,25 @@
-// Real end-to-end AI/chat smoke test. Local development only; creates test fans/messages.
+// Real end-to-end AI/chat smoke test. Remote use requires explicit production opt-in.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { WebSocket } from 'ws';
 const base = new URL(process.argv[2] || 'http://localhost:5000');
-if (!['localhost','127.0.0.1','[::1]'].includes(base.hostname)) throw Error('Run only against your local development server.');
+const isLocal = ['localhost','127.0.0.1','[::1]'].includes(base.hostname);
+const production = !isLocal;
+const productionOrigin = 'https://krikbuzz-2bj3.onrender.com';
+if (production && (!process.argv.includes('--production') || base.origin !== productionOrigin ||
+    base.username || base.password || base.pathname !== '/' || base.search || base.hash)) {
+  throw new Error(`Remote smoke tests require the exact ${productionOrigin} URL and --production.`);
+}
+if (production) console.warn('PRODUCTION TEST: creates clearly labeled test fans and records; no automatic cleanup.');
 const match = '/api/matches/demo';
 let ws;
 async function request(path,{token,body}={}) {
-  const response = await fetch(new URL(path,base), {method:body===undefined?'GET':'POST',headers:{Accept:'application/json',...(token?{Authorization:`Bearer ${token}`}:{ }),...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(45000)});
+  const response = await fetch(new URL(path,base), {method:body===undefined?'GET':'POST',headers:{Accept:'application/json',...(token?{Authorization:`Bearer ${token}`}:{ }),...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(45000)});
   return {status:response.status,data:await response.json()};
 }
 function expect(result,code){assert.equal(result.status,code,`Expected HTTP ${code}, received ${result.status}: ${result.data?.error || ''}`);return result.data;}
-async function createFan(name){return expect(await request('/api/auth/signup',{body:{email:`ai-test-${randomBytes(8).toString('hex')}@example.com`,password:randomBytes(18).toString('hex'),name}}),201);}
+async function createFan(name){return expect(await request('/api/auth/signup',{body:{email:`ai-test-${randomBytes(8).toString('hex')}@example.com`,password:randomBytes(18).toString('hex'),name:production ? `QA - ${name}` : name}}),201);}
 async function until(fn,description,timeout=90000){const end=Date.now()+timeout;while(Date.now()<end){const value=await fn();if(value)return value;await sleep(750);}throw Error(`Timed out: ${description}`);}
 const getMatch=async()=>expect(await request('/api/matches'),200).matches[0];
 const ask=async(question,token)=>expect(await request(match+'/ask',{token,body:{question}}),200);
@@ -57,7 +64,7 @@ try {
   assert.equal(refusal.source,'refused');assert.match(refusal.answer,/can't answer/i);
   console.log('Unsupported question PASS: refused unavailable fact.');
   expect(await request(match+'/chat',{body:{text:'Hello'}}),401);
-  const safeText='Great innings, excited to see the next over!';
+  const safeText=production ? '[QA test] Great innings, excited to see the next over!' : 'Great innings, excited to see the next over!';
   const {message}=expect(await request(match+'/chat',{token:fan.token,body:{text:safeText}}),201);
   await until(()=>events.find(e=>e.type==='chat'&&e.message.id===message.id),'realtime accepted chat message',15000);
   const {messages}=expect(await request(match+'/chat'),200);assert.ok(messages.some(m=>m.id===message.id&&m.text===safeText));
