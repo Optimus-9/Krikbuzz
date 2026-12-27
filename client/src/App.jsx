@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLiveMatch } from './useLiveMatch.js';
 import { ballLabel, describeBall } from './liveMatchState.mjs';
 import { AuthPanel, PredictionPanel, LeaderboardPanel, useFanAuth } from './FanFeatures.jsx';
+import { ChatPanel, AskPanel, useCommentary } from './MatchAI.jsx';
 
 const connectionLabels = {
   loading: 'Loading match', connecting: 'Connecting', connected: 'Connected',
@@ -50,20 +51,22 @@ function Scorecard({ match }) {
   );
 }
 
-function DeliveryFeed({ balls }) {
+function DeliveryFeed({ balls, commentary }) {
   const [expanded, setExpanded] = useState(false);
   const rows = [...balls].reverse().slice(0, expanded ? 80 : 16);
   return (
     <section className="panel feed" aria-labelledby="feed-heading">
       <div className="panel-heading"><div><p className="eyebrow">Ball by ball</p><h2 id="feed-heading">Live match feed</h2></div><span className="muted">Latest first</span></div>
       {rows.length === 0 ? <p className="empty">No deliveries yet. The next ball will appear here automatically.</p> :
-        <ol className="feed-list">{rows.map(ball => <li key={ball.seq}>
+        <ol className="feed-list">{rows.map(ball => {
+          const line = ball.commentary || commentary.get(ball.seq);
+          return <li key={ball.seq}>
           <div className="feed-position"><strong>{ball.score.overs}</strong><span>#{ball.seq}</span></div>
           <BallChip ball={ball} />
-          <div className="feed-copy"><p>{describeBall(ball)}</p><small>Innings {ball.inningsNumber} · {ball.score.runs}/{ball.score.wickets}{ball.overCompleted ? ' · Over complete' : ''}</small></div>
-        </li>)}</ol>}
+          <div className="feed-copy"><p>{line?.text || describeBall(ball)}</p><small>{line ? <span className="commentary-ai-label" title={`AI-selected factual wording via ${line.provider}`}>✦ AI</span> : <span className="commentary-note">Facts · </span>}Innings {ball.inningsNumber} · {ball.score.runs}/{ball.score.wickets}{ball.overCompleted ? ' · Over complete' : ''}</small></div>
+        </li>; })}</ol>}
       {balls.length > 16 && <button className="text-button" onClick={() => setExpanded(value => !value)}>{expanded ? 'Show fewer deliveries' : 'Show more recent deliveries'}</button>}
-      <p className="feed-note">Factual delivery updates. AI commentary will be added separately.</p>
+      <p className="feed-note">AI commentary uses validated, cached model wording and actual ball facts. Scores never wait for AI; factual text is shown when commentary is pending.</p>
     </section>
   );
 }
@@ -71,6 +74,7 @@ function DeliveryFeed({ balls }) {
 export default function App() {
   const { view, connection, error, retry, subscribe } = useLiveMatch();
   const auth = useFanAuth(connection);
+  const commentary = useCommentary(view, connection, subscribe);
   const connected = connection === 'connected';
   return (
     <div className="app-shell">
@@ -85,7 +89,8 @@ export default function App() {
         {!view ? <section className="panel loading-panel" aria-busy={connection === 'loading'}><h1>{connection === 'offline' ? 'You are offline' : 'Getting the match ready'}</h1><p>{connection === 'offline' ? 'Reconnect to the internet to load the scoreboard.' : 'Connecting to the live score service. Scores will appear once data is available.'}</p>{connection !== 'loading' && <button className="primary-button" onClick={retry}>Retry</button>}</section> : <>
           <Scoreboard match={view.match} balls={view.balls} latestBall={view.latestBall} />
           <div className="stream-meta"><span>{connected ? 'WebSocket connected' : 'Last known score'} · Delivery #{view.lastSeq}</span><span>{view.recovered > 0 ? `${view.recovered} deliveries applied since reconnect` : 'Updates automatically'}</span></div>
-          <div className="match-grid"><DeliveryFeed balls={view.balls} /><aside><Scorecard match={view.match} /><AuthPanel auth={auth} /><PredictionPanel key={auth.user?.id || 'guest'} auth={auth} match={view.match} connection={connection} subscribe={subscribe} /><LeaderboardPanel connection={connection} subscribe={subscribe} user={auth.user} /></aside></div>
+          <nav className="match-section-nav" aria-label="Match centre sections"><a href="#feed-heading">Ball by ball</a><a href="#prediction-heading">Predict</a><a href="#leaderboard-heading">Leaderboard</a><a href="#chat-heading">Fan chat</a><a href="#ask-heading">Ask the match ✦</a></nav>
+          <div className="match-grid"><div><DeliveryFeed balls={view.balls} commentary={commentary} /><ChatPanel auth={auth} connection={connection} subscribe={subscribe} /></div><aside><Scorecard match={view.match} /><AuthPanel auth={auth} /><PredictionPanel key={auth.user?.id || 'guest'} auth={auth} match={view.match} connection={connection} subscribe={subscribe} /><LeaderboardPanel connection={connection} subscribe={subscribe} user={auth.user} /><AskPanel auth={auth} connection={connection} /></aside></div>
         </>}
       </main>
       <footer className="site-footer">Krikbuzz Live · Simulated matches, not real-world cricket scores.</footer>

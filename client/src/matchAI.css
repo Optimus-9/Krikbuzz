@@ -1,0 +1,42 @@
+.match-ai-panel { margin-bottom: 1rem; overflow: hidden; }
+.ai-feature-tag { display: inline-flex; align-items: center; gap: .3rem; border-radius: 999px; padding: .3rem .55rem; background: #eaf4d9; color: #234926; font-size: .69rem; font-weight: 750; white-space: nowrap; }
+.ai-feature-tag > span { color: #4c8724; font-size: .55rem; }
+.ai-compose { padding: .85rem 1rem 1rem; display: grid; gap: .6rem; border-top: 1px solid #e6ece4; }
+.ai-label { font-size: .77rem; font-weight: 700; color: #334c3a; }
+.ai-compose textarea { width: 100%; resize: vertical; min-height: 58px; max-height: 170px; border: 1px solid #ccd9cc; border-radius: .65rem; background: #f8faf7; color: #16231b; padding: .65rem .75rem; font: inherit; font-size: .85rem; }
+.ai-compose textarea:focus { outline: 2px solid #85b348; outline-offset: 2px; }
+.ai-compose textarea:disabled { opacity: .65; }
+.ai-compose-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; font-size: .7rem; color: #526758; }
+.ai-send { min-width: 84px; }
+.ai-send:disabled { opacity: .5; cursor: not-allowed; }
+.ai-privacy { font-size: .67rem; color: #526758; line-height: 1.45; margin: 0; }
+.ai-muted { font-size: .78rem; color: #526758; line-height: 1.55; margin: 0; }
+.ai-inline-error { padding: .4rem 1rem; }
+.chat-scroll { max-height: 320px; min-height: 115px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: .75rem; padding: .85rem 1rem; }
+.chat-message { display: flex; gap: .55rem; align-items: flex-start; }
+.chat-avatar { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: #e7efe3; color: #123b29; font-size: .77rem; font-weight: 800; }
+.chat-message-content { min-width: 0; flex: 1; border-radius: .65rem; padding: .5rem .65rem; background: #f3f6f1; }
+.chat-own .chat-message-content { background: #eaf4dc; }
+.chat-own .chat-avatar { background: #a3e635; }
+.chat-message-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem; font-size: .74rem; color: #23442e; overflow-wrap: anywhere; }
+.chat-message-meta time { color: #607365; font-size: .64rem; }
+.chat-message-content p { overflow-wrap: anywhere; white-space: pre-wrap; font-size: .83rem; line-height: 1.45; margin: .23rem 0 0; }
+.ask-compose { border-top: 0; }
+.ask-suggestions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.ask-suggestions button { padding: .35rem .6rem; border-radius: 999px; border: 1px solid #dce7d6; background: #f6f9f2; color: #24492f; font: inherit; font-size: .72rem; font-weight: 650; text-align: left; cursor: pointer; transition: background .2s ease, border-color .2s ease; }
+.ask-suggestions button:hover:not(:disabled) { background: #e7f4d6; border-color: #98ba70; }
+.ask-suggestions button:focus-visible { outline: 2px solid #85b348; outline-offset: 2px; }
+.ask-suggestions button:disabled { opacity: .6; cursor: not-allowed; }
+.ask-form { display: grid; gap: .5rem; }
+.ask-answer { padding: .85rem; border-radius: .75rem; border: 1px solid #cfe0c5; background: linear-gradient(135deg,#f2f8e8,#f8fbf5); overflow-wrap: anywhere; }
+.ask-answer p { font-size: .86rem; color: #16231b; line-height: 1.55; margin: 0; }
+.ask-answer small { display: block; margin-top: .55rem; font-size: .68rem; color: #4c6a50; }
+.commentary-ai-label { display: inline-block; color: #416b2b; font-size: .63rem; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; margin-right: .4rem; }
+.commentary-note { display: inline-block; color: #687a6b; font-size: .67rem; }
+@media (prefers-reduced-motion: reduce) { .ask-suggestions button { transition: none; } }
+
+.match-section-nav { display: flex; flex-wrap: wrap; gap: .45rem; margin: .65rem 0 1rem; }
+.match-section-nav a { text-decoration: none; color: #21482e; font-size: .76rem; font-weight: 700; background: #f0f5eb; border: 1px solid #d9e6d2; padding: .4rem .7rem; border-radius: 999px; }
+.match-section-nav a:hover { background: #e1efcf; }
+.match-section-nav a:focus-visible { outline: 2px solid #85b348; outline-offset: 2px; }
+#feed-heading, #prediction-heading, #leaderboard-heading, #chat-heading, #ask-heading { scroll-margin-top: 5rem; }

@@ -4,19 +4,23 @@ import { createReplaySession } from './replaySession.js';
 const MAX_BUFFER_BYTES = 1024 * 1024;
 const MAX_PAYLOAD_BYTES = 16 * 1024;
 
-function encodeBall(ball) {
-  return JSON.stringify({ ...ball, type: 'ball' });
-}
-
 function rejectUpgrade(socket, status, message) {
   socket.end(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
 // One hub on the same HTTP server as Express, no extra listening port.
-export function createWebSocketHub({ server, simulator, readPage, matchId = 'demo', logger = console }) {
+export function createWebSocketHub({ server, simulator, readPage, decorateBall = ball => ball, matchId = 'demo', logger = console }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES, perMessageDeflate: false });
   const sessions = new Map();
   let closed = false;
+
+  function encodeBall(ball) {
+    // Decorating uses the in-memory commentary cache only. If it fails,
+    // the authoritative ball still reaches all clients unchanged.
+    let decorated = ball;
+    try { decorated = decorateBall(ball) || ball; } catch { /* score first */ }
+    return JSON.stringify({ ...decorated, type: 'ball' });
+  }
 
   function send(ws, payload, callback) {
     if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > MAX_BUFFER_BYTES) {

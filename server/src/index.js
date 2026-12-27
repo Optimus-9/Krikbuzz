@@ -10,6 +10,12 @@ import { User } from './models/User.js';
 import { Prediction } from './models/Prediction.js';
 import { createAuthService } from './services/authService.js';
 import { createPredictionService } from './services/predictionService.js';
+import { ChatMessage } from './models/ChatMessage.js';
+import { CommentaryTemplate } from './models/CommentaryTemplate.js';
+import { createAIProvider } from './services/aiProvider.js';
+import { createChatService } from './services/chatService.js';
+import { createAskService } from './services/askService.js';
+import { createCommentaryService } from './services/commentaryService.js';
 
 async function startServer() {
   const env = loadEnv();
@@ -29,6 +35,7 @@ async function startServer() {
       await simulator.recover();
       await User.createIndexes();
       await Prediction.createIndexes();
+      await ChatMessage.createIndexes();
       await auth.seedAdmin(process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD);
     } catch (err) {
       console.error('[server] Failed to initialize match or indexes:', err?.name || 'Error');
@@ -41,22 +48,31 @@ async function startServer() {
   let hub;
   const predictions = createPredictionService({ Prediction, simulator, repository: deliveryRepository,
     broadcast: (matchId, event) => hub?.broadcast(matchId, event) });
+  const ai = createAIProvider();
+  const broadcast = (matchId, event) => hub?.broadcast(matchId, event);
+  const chat = createChatService({ ChatMessage, ai, broadcast });
+  const ask = createAskService({ ai, simulator, repository: deliveryRepository, publicBall: toPublicDelivery });
+  const commentary = createCommentaryService({ Template: CommentaryTemplate, ai, simulator, repository: deliveryRepository,
+    publicBall: toPublicDelivery, broadcast });
+  console.log(`[ai] Configured providers: ${ai.configured.map(p => `${p.provider}/${p.model}`).join(', ') || 'none'}`);
   const app = createApp({
-    auth, predictions, simulator,
+    auth, predictions, simulator, aiFeatures: { chat, ask, commentary, ai },
     serveClient,
     getMatchState: () => simulator.getState(),
-    getBallsSince: (matchId, since) => deliveryRepository.findSince(matchId, since),
+    getBallsSince: async (matchId, since) => (await deliveryRepository.findSince(matchId, since)).map(raw => commentary.decorate(toPublicDelivery(raw))),
   });
 
   const server = createServer(app);
   hub = createWebSocketHub({
     server,
     simulator,
+    decorateBall: commentary.decorate,
     readPage: async (matchId, after, through, limit) =>
       (await deliveryRepository.findRange(matchId, after, through, limit)).map(toPublicDelivery),
   });
   if (dbResult.connected) {
     predictions.start();
+    await commentary.start(); // loads cached wording/recent facts, not an LLM call
     await simulator.start();
   }
   server.listen(env.port, env.host, () => {
@@ -76,6 +92,7 @@ async function startServer() {
     await hub.close();
     await simulator.stop();
     await predictions.stop();
+    await commentary.stop();
     server.close(async () => {
       await disconnectDatabase();
       process.exit(0);

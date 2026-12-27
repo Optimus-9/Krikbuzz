@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import { commentaryClass, validateCommentaryLines, renderCommentary, createCommentaryService } from '../src/services/commentaryService.js';
+const logger = { log(){}, warn(){} };
+const sample = (overrides={}) => ({ matchId:'demo',seq:1,outcome:'4',batterRuns:4,runs:4,extraRuns:0,isLegal:true,isWicket:false,freeHit:false,striker:{id:'p1',name:'Aarav Sen'},score:{runs:28,wickets:1},...overrides });
+const annotation = lines => ({lines,provider:'gemini',model:'fake-model'});
+test('commentary grammar permits composition but rejects invented shots, numbers and mismatched outcomes', () => {
+  const composed = '{batter} registers four runs on that delivery.';
+  assert.deepEqual(validateCommentaryLines('four',[composed,'{batter} hits six runs.','A cover drive at 150 kph!']),[composed]);
+  assert.equal(renderCommentary(sample(),annotation([composed])).text,'Aarav Sen registers four runs on that delivery. 28/1.');
+  assert.equal(renderCommentary(sample(),annotation(['Six! {batter} adds a maximum.'])),null);
+});
+test('commentary respects wides, no-ball extras and a protected free-hit wicket attempt', () => {
+  const wide = sample({outcome:'WD',runs:2,batterRuns:0,extraRuns:2,isLegal:false});
+  assert.equal(commentaryClass(wide),'wide');
+  assert.match(renderCommentary(wide,annotation(['A wide delivery adds {extras}.'])).text,/2 runs/);
+  const noBall = sample({outcome:'NB',runs:2,batterRuns:1,extraRuns:1,isLegal:false});
+  assert.equal(commentaryClass(noBall),'noBallBat');
+  assert.match(renderCommentary(noBall,annotation(['No-ball! {batter} adds {batRuns} plus one extra.'])).text,/1 run plus one extra.*Free hit next/);
+  const protectedBall = sample({outcome:'W',runs:0,batterRuns:0,isWicket:false,freeHit:true});
+  assert.equal(commentaryClass(protectedBall),'protected');
+  assert.equal(renderCommentary(protectedBall,annotation(['Wicket! {batter} is out.'])),null);
+});
+test('AI cache miss never blocks the ball; persisted generated wording is reusable after restart', async () => {
+  const records = new Map(), events=[];
+  let calls=0, resolveAI;
+  const pending = new Promise(resolve=>{resolveAI=resolve;});
+  const Template = {find:()=>({lean:async()=>[...records.values()]}),updateOne:async(filter,update)=>records.set(filter._id,{_id:filter._id,...update.$set})};
+  const simulator = {getState:()=>({lastSeq:1}),onDelivery:()=>()=>{}};
+  const repository = {findRange:async()=>[sample()]};
+  const ai = {generate:async()=>{calls++;return pending;}};
+  const options={Template,ai,simulator,repository,publicBall:b=>b,broadcast:(_,event)=>events.push(event),logger,batchDelayMs:1};
+  const service=createCommentaryService(options);
+  await service.start();
+  assert.equal(service.decorate(sample()).commentary,undefined);
+  await delay(20); assert.equal(calls,1);
+  assert.equal(service.decorate(sample()).commentary,undefined);
+  resolveAI({value:{lines:{four:['{batter} registers four runs on that delivery.']}},provider:'gemini',model:'fake-model'});
+  for(let i=0;i<50&&!events.length;i++)await delay(5);
+  assert.equal(records.size,1); assert.equal(events[0].type,'commentary_ready');
+  assert.match(service.decorate(sample({seq:2,score:{runs:32,wickets:1}})).commentary.text,/32\/1/);
+  await service.stop();
+  const restarted=createCommentaryService(options); await restarted.start();
+  assert.match(restarted.decorate(sample()).commentary.text,/28\/1/);
+  assert.equal((await restarted.recent()).entries.length,1);
+  assert.equal(calls,1); await restarted.stop();
+});
