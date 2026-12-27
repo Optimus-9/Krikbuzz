@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { createAuthBudget } from './authBudget.js';
 
 export function publicUser(user) {
   return { id: String(user._id), email: user.email, name: user.name, role: user.role };
@@ -22,6 +23,7 @@ export function createAuthService({ User, secret }) {
   const tokenOptions = { algorithm: 'HS256', issuer: 'krikbuzz', audience: 'krikbuzz-api', expiresIn: '7d' };
   // Compare unknown accounts against a dummy hash to reduce account timing leaks.
   const dummyHash = bcrypt.hash('unused-dummy-password', 10);
+  const budget = createAuthBudget();
   function issue(user) {
     return { token: jwt.sign({}, secret, { ...tokenOptions, subject: String(user._id) }), user: publicUser(user) };
   }
@@ -81,5 +83,9 @@ export function createAuthService({ User, secret }) {
     }
     await User.create({ email, name: 'Match admin', passwordHash: await bcrypt.hash(password, 10), role: 'admin' });
   }
-  return { signup, login, requireAuth, requireAdmin, seedAdmin };
+  return {
+    signup: input => budget.run(() => signup(input)),
+    login: input => budget.run(() => login(input)),
+    requireAuth, requireAdmin, seedAdmin,
+  };
 }

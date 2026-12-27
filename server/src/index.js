@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { historyPages } from './services/historyStream.js';
 import { createWebSocketHub } from './services/webSocketHub.js';
 import { toPublicDelivery } from './engine/cricketEngine.js';
 import { createApp } from './app.js';
@@ -79,7 +80,11 @@ async function startServer() {
     auth, predictions, simulator, aiFeatures: { chat, ask, commentary, ai }, bonuses: { summary, push },
     serveClient,
     getMatchState: () => simulator.getState(),
-    getBallsSince: async (matchId, since) => (await deliveryRepository.findSince(matchId, since)).map(raw => commentary.decorate(toPublicDelivery(raw))),
+    streamBallsSince: (matchId, since, signal) => historyPages({
+      since, through: simulator.getState().lastSeq, signal,
+      readPage: (after, through, limit) => deliveryRepository.findRange(matchId, after, through, limit),
+      toBall: raw => commentary.decorate(toPublicDelivery(raw)),
+    }),
   });
 
   const server = createServer(app);

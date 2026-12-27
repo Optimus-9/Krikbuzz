@@ -24,6 +24,7 @@ export function createApp(options = {}) {
     getHealthStatus = getDatabaseStatus,
     getMatchState = () => toPublicMatchState(createInitialMatchState()),
     getBallsSince = async () => [],
+    streamBallsSince = null,
     clientDistDir = CLIENT_DIST_DIR,
     serveClient = process.env.NODE_ENV === 'production',
   } = options;
@@ -31,6 +32,13 @@ export function createApp(options = {}) {
   const app = express();
 
   app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Frame-Options', 'DENY');
+    if (req.path === '/api' || req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   app.use(express.json());
 
   // API routes
@@ -41,7 +49,7 @@ export function createApp(options = {}) {
   }
   if (auth && aiFeatures) app.use('/api/matches', createAIMatchesRouter({ auth, ...aiFeatures }));
   if (auth && bonuses) app.use('/api/matches', createBonusMatchesRouter({ auth, ...bonuses }));
-  app.use('/api/matches', createMatchesRouter({ getMatchState, getBallsSince }));
+  app.use('/api/matches', createMatchesRouter({ getMatchState, getBallsSince, streamBallsSince }));
 
   // Keep unknown /api requests returning JSON rather than falling through to SPA HTML
   app.use('/api', (req, res) => {

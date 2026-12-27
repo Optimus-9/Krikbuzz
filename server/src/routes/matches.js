@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { sendHistory } from '../services/historyStream.js';
 import { toPublicDelivery } from '../engine/cricketEngine.js';
 import { isKnownMatchId } from '../engine/matchData.js';
 
@@ -26,8 +27,9 @@ function parseSinceParam(rawSince) {
  * - GET /api/matches
  * - GET /api/matches/:id/balls?since=0
  */
-export function createMatchesRouter({ getMatchState, getBallsSince }) {
+export function createMatchesRouter({ getMatchState, getBallsSince, streamBallsSince = null }) {
   const router = Router();
+  let activeHistory = 0;
 
   router.get('/', (req, res) => {
     try {
@@ -50,6 +52,22 @@ export function createMatchesRouter({ getMatchState, getBallsSince }) {
       return res.status(400).json({
         error: 'Invalid "since" parameter. Expected a nonnegative safe integer.',
       });
+    }
+
+    if (streamBallsSince) {
+      if (req.method === 'HEAD') return res.status(200).type('json').end();
+      if (activeHistory >= 16) {
+        res.setHeader('Retry-After', '2');
+        return res.status(503).json({ error: 'History service busy. Retry shortly.' });
+      }
+      activeHistory++;
+      try {
+        await sendHistory(res, signal => streamBallsSince(matchId, sinceResult.value, signal));
+      } catch (err) {
+        if (!res.destroyed && !res.headersSent) return res.status(500).json({ error: 'Failed to load deliveries' });
+        if (!res.destroyed) res.destroy(); // Never return a valid but incomplete JSON history.
+      } finally { activeHistory--; }
+      return;
     }
 
     try {

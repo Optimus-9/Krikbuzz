@@ -3,6 +3,7 @@ import { createReplaySession } from './replaySession.js';
 
 const MAX_BUFFER_BYTES = 1024 * 1024;
 const MAX_PAYLOAD_BYTES = 16 * 1024;
+const MAX_CLIENTS = 100;
 
 function rejectUpgrade(socket, status, message) {
   socket.end(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
@@ -42,7 +43,7 @@ export function createWebSocketHub({ server, simulator, readPage, decorateBall =
     if (url.searchParams.getAll('since').length > 1 || !/^\d+$/.test(raw) || !Number.isSafeInteger(since)) {
       return rejectUpgrade(socket, 400, 'Bad Request');
     }
-    if (closed || !simulator.isReady()) return rejectUpgrade(socket, 503, 'Service Unavailable');
+    if (closed || !simulator.isReady() || sessions.size >= MAX_CLIENTS) return rejectUpgrade(socket, 503, 'Service Unavailable');
     if (since > simulator.getState().lastSeq) return rejectUpgrade(socket, 400, 'Bad Request');
     wss.handleUpgrade(req, socket, head, ws => {
       ws.on('error', () => ws.terminate());
