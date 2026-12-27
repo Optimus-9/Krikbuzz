@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyLiveBall, createLiveView } from './liveMatchState.mjs';
+import { readOfflineScore, writeOfflineScore } from './offlineScore.mjs';
 
 const MATCH_ID = 'demo';
 
@@ -12,8 +13,8 @@ async function getJSON(path, signal) {
 export function useLiveMatch() {
   const listeners = useRef(new Set());
   const subscribe = useCallback(listener => { listeners.current.add(listener); return () => listeners.current.delete(listener); }, []);
-  const [view, setView] = useState(null);
-  const [connection, setConnection] = useState('loading');
+  const [view, setView] = useState(readOfflineScore);
+  const [connection, setConnection] = useState(() => navigator.onLine ? 'loading' : 'offline');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
 
@@ -27,9 +28,17 @@ export function useLiveMatch() {
     let failures = 0;
     let reconnectHead = null;
     let lastActivity = 0;
-    setView(null);
+    let lastSaved = 0;
+    function save(force = false) {
+      if (current && (force || Date.now() - lastSaved >= 8000)) {
+        writeOfflineScore(current); lastSaved = Date.now();
+      }
+    }
+    const onPageHide = () => save(true);
+    // A restored snapshot is display-only until the authoritative REST bootstrap succeeds.
+    setView(readOfflineScore());
     setError('');
-    setConnection('loading');
+    setConnection(navigator.onLine ? 'loading' : 'offline');
 
     function scheduleRetry(message) {
       if (disposed || retryTimer !== null) return;
@@ -92,6 +101,7 @@ export function useLiveMatch() {
           if (reconnectHead !== null) next.recovered = next.lastSeq - reconnectHead;
           current = next;
           setView(next);
+          save();
         } catch {
           disconnect('Sequence mismatch. Recovering from the last applied ball.');
         }
@@ -128,10 +138,11 @@ export function useLiveMatch() {
         if (disposed) return;
         current = createLiveView(match, balls);
         setView(current);
+        save(true);
         setError('');
         connect();
       } catch (err) {
-        if (!disposed) scheduleRetry(err.name === 'AbortError' ? 'Server is taking longer than expected.' : err.message);
+        if (!disposed) scheduleRetry(!navigator.onLine ? 'Network offline. Your last score is preserved.' : err.name === 'AbortError' ? 'Server is taking longer than expected.' : err.message);
       } finally {
         clearTimeout(timeout);
         if (controller === request) controller = null;
@@ -143,6 +154,7 @@ export function useLiveMatch() {
       clearTimeout(retryTimer);
       retryTimer = null;
       setConnection('offline');
+      save(true);
       controller?.abort();
       if (socket) disconnect('Network offline. Your last score is preserved.');
     }
@@ -152,15 +164,18 @@ export function useLiveMatch() {
       retryTimer = null;
       if (current) connect(); else bootstrap();
     }
+    window.addEventListener('pagehide', onPageHide);
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
     bootstrap();
     return () => {
+      save(true);
       disposed = true;
       clearTimeout(retryTimer);
       clearInterval(watchdog);
       controller?.abort();
       socket?.close();
+      window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
     };

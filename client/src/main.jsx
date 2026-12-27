@@ -8,3 +8,10 @@ createRoot(document.getElementById('root')).render(
     <App />
   </StrictMode>
 );
+
+// Only register a built production shell, never Vite's hot-reload dev assets.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const register = () => navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => console.warn('Offline app shell could not be installed.'));
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
+}

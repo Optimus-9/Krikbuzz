@@ -3,6 +3,7 @@ import { useLiveMatch } from './useLiveMatch.js';
 import { ballLabel, describeBall } from './liveMatchState.mjs';
 import { AuthPanel, PredictionPanel, LeaderboardPanel, useFanAuth } from './FanFeatures.jsx';
 import { ChatPanel, AskPanel, useCommentary } from './MatchAI.jsx';
+import { InningsSummaryPanel, InstallPanel, WicketAlertsPanel } from './BonusFeatures.jsx';
 
 const connectionLabels = {
   loading: 'Loading match', connecting: 'Connecting', connected: 'Connected',
@@ -87,10 +88,11 @@ export default function App() {
         <div className="match-intro"><div><p className="eyebrow">Match centre / Demo</p><h2>Every ball. As it happens.</h2></div><span className="simulation-tag">Simulated cricket</span></div>
         {error && <div className="notice" role="status"><p>{error}</p><button onClick={retry}>Reload match</button></div>}
         {!view ? <section className="panel loading-panel" aria-busy={connection === 'loading'}><h1>{connection === 'offline' ? 'You are offline' : 'Getting the match ready'}</h1><p>{connection === 'offline' ? 'Reconnect to the internet to load the scoreboard.' : 'Connecting to the live score service. Scores will appear once data is available.'}</p>{connection !== 'loading' && <button className="primary-button" onClick={retry}>Retry</button>}</section> : <>
+          {!connected && <div className="offline-snapshot" role="status"><strong>Last known score.</strong> {view.cachedAt ? `Saved ${new Date(view.cachedAt).toLocaleString()}. ` : ''}Live interactions are paused until the connection returns.</div>}
           <Scoreboard match={view.match} balls={view.balls} latestBall={view.latestBall} />
           <div className="stream-meta"><span>{connected ? 'WebSocket connected' : 'Last known score'} · Delivery #{view.lastSeq}</span><span>{view.recovered > 0 ? `${view.recovered} deliveries applied since reconnect` : 'Updates automatically'}</span></div>
-          <nav className="match-section-nav" aria-label="Match centre sections"><a href="#feed-heading">Ball by ball</a><a href="#prediction-heading">Predict</a><a href="#leaderboard-heading">Leaderboard</a><a href="#chat-heading">Fan chat</a><a href="#ask-heading">Ask the match ✦</a></nav>
-          <div className="match-grid"><div><DeliveryFeed balls={view.balls} commentary={commentary} /><ChatPanel auth={auth} connection={connection} subscribe={subscribe} /></div><aside><Scorecard match={view.match} /><AuthPanel auth={auth} /><PredictionPanel key={auth.user?.id || 'guest'} auth={auth} match={view.match} connection={connection} subscribe={subscribe} /><LeaderboardPanel connection={connection} subscribe={subscribe} user={auth.user} /><AskPanel auth={auth} connection={connection} /></aside></div>
+          <nav className="match-section-nav" aria-label="Match centre sections"><a href="#feed-heading">Ball by ball</a><a href="#prediction-heading">Predict</a><a href="#leaderboard-heading">Leaderboard</a><a href="#chat-heading">Fan chat</a><a href="#ask-heading">Ask the match ✦</a><a href="#summary-heading">Innings review</a></nav>
+          <div className="match-grid"><div><DeliveryFeed balls={view.balls} commentary={commentary} /><ChatPanel auth={auth} connection={connection} subscribe={subscribe} /><InningsSummaryPanel view={view} connection={connection} subscribe={subscribe} /></div><aside><Scorecard match={view.match} /><AuthPanel auth={auth} /><PredictionPanel key={auth.user?.id || 'guest'} auth={auth} match={view.match} connection={connection} subscribe={subscribe} /><LeaderboardPanel connection={connection} subscribe={subscribe} user={auth.user} /><AskPanel auth={auth} connection={connection} /><WicketAlertsPanel auth={auth} connection={connection} /><InstallPanel /></aside></div>
         </>}
       </main>
       <footer className="site-footer">Krikbuzz Live · Simulated matches, not real-world cricket scores.</footer>

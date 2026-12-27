@@ -98,6 +98,8 @@ function teamFor(snapshot, inningsNumber) {
   const team = inningsNumber === snapshot.inningsNumber ? snapshot.battingTeam : snapshot.bowlingTeam;
   return team?.name?.replace(' (Simulated)', '') || `Innings ${inningsNumber}`;
 }
+const countWord = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
 export function answerFromFacts(intent, snapshot, balls) {
   const selected = selectBalls(balls, snapshot, intent.scope);
   const label = intent.scope === 'match' ? 'this simulated match' : `${intent.scope === 'first' ? 'first' : intent.scope === 'second' ? 'second' : 'current'} innings`;
@@ -134,7 +136,7 @@ export function answerFromFacts(intent, snapshot, balls) {
     case 'wickets': return intent.scope === 'match' ? `${sum('isWicket')} wickets have fallen in ${label}.` : score ? `${score.wickets} wickets have fallen in the ${label}.` : REFUSAL;
     case 'overs': return score ? `${score.overs} overs (${score.legalBalls} legal balls); ${Math.max(0, snapshot.oversPerInnings * 6 - score.legalBalls)} legal balls remain in the allotted overs${selected.at(-1)?.inningsCompleted ? ' (innings already ended)' : ''}.` : REFUSAL;
     case 'extras': return selected.length || score ? `${sum('extraRuns')} extras in ${label}, including ${selected.filter(b => b.outcome === 'WD').length} wide deliveries and ${selected.filter(b => b.outcome === 'NB').length} no-balls.` : REFUSAL;
-    case 'boundaries': return selected.length || score ? `${selected.filter(b => b.batterRuns === 4).length} fours and ${selected.filter(b => b.batterRuns === 6).length} sixes in ${label}.` : REFUSAL;
+    case 'boundaries': return selected.length || score ? `${countWord(selected.filter(b => b.batterRuns === 4).length, 'four', 'fours')} and ${countWord(selected.filter(b => b.batterRuns === 6).length, 'six', 'sixes')} in ${label}.` : REFUSAL;
     case 'over_runs': {
       if (intent.scope === 'match' || !Number.isInteger(intent.over)) return 'Please specify which innings and over you mean.';
       const rows = selected.filter(b => b.over === intent.over);

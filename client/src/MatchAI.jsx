@@ -111,10 +111,45 @@ export function AskPanel({ auth, connection }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const controller = useRef(null);
-  useEffect(() => () => controller.current?.abort(), []);
+  const recognition = useRef(null);
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const canSpeak = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  useEffect(() => () => {
+    controller.current?.abort();
+    if (recognition.current) { recognition.current.onend = recognition.current.onerror = recognition.current.onresult = null; recognition.current.abort(); }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  }, []);
+  useEffect(() => {
+    if (connection !== 'connected' && recognition.current) { recognition.current.abort(); }
+  }, [connection]);
+  function voiceInput() {
+    if (!SpeechRecognition || busy || connection !== 'connected') return;
+    if (recognition.current) { recognition.current.stop(); return; }
+    setVoiceError('');
+    const instance = new SpeechRecognition(); recognition.current = instance;
+    instance.lang = 'en-IN'; instance.continuous = false; instance.interimResults = false; instance.maxAlternatives = 1;
+    instance.onresult = event => {
+      const transcript = Array.from(event.results).map(r => r[0].transcript).join(' ').trim();
+      setQuestion(transcript.slice(0,300)); // review/edit before submitting to the AI API
+    };
+    instance.onerror = event => { if (event.error !== 'aborted') setVoiceError('Voice input unavailable. Check microphone permission or type the question.'); };
+    instance.onend = () => { recognition.current = null; setListening(false); };
+    try { setListening(true); instance.start(); }
+    catch { recognition.current = null; setListening(false); setVoiceError('Microphone could not start. Type your question instead.'); }
+  }
+  function speakAnswer() {
+    if (!canSpeak || !result?.answer) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(result.answer); utterance.lang = 'en-IN';
+    window.speechSynthesis.speak(utterance);
+  }
   async function ask(value) {
     if (!value.trim() || busy || connection !== 'connected') return;
     const request = new AbortController(); controller.current = request;
+    if (recognition.current) { recognition.current.onresult = null; recognition.current.abort(); }
+    if (canSpeak) window.speechSynthesis.cancel();
     setQuestion(value); setBusy(true); setError(''); setResult(null);
     try {
       const reply = await apiJSON(`${MATCH}/ask`, { token: auth.user ? auth.token : '', body: { question: value.trim() }, signal: request.signal });
@@ -130,6 +165,9 @@ export function AskPanel({ auth, connection }) {
       <form onSubmit={e => { e.preventDefault(); void ask(question); }} className="ask-form">
         <label className="ai-label" htmlFor="match-question">Your cricket question</label>
         <textarea id="match-question" value={question} onChange={e => setQuestion(e.target.value)} maxLength={300} rows={2} placeholder="e.g. How many runs were scored in over 3?" disabled={busy || connection !== 'connected'} />
+        <div className="voice-actions"><button type="button" className="fan-secondary" disabled={!SpeechRecognition || busy || connection !== 'connected'} aria-pressed={listening} onClick={voiceInput}>{listening ? 'Stop listening' : 'Use microphone'}</button>{canSpeak && result && <><button type="button" className="fan-secondary" onClick={speakAnswer}>Read answer aloud</button><button type="button" className="fan-secondary" onClick={() => window.speechSynthesis.cancel()}>Stop audio</button></>}</div>
+        {voiceError && <p className="fan-error" role="alert">{voiceError}</p>}
+        <p className="voice-note">{SpeechRecognition ? 'Voice recognition may send audio to your browser’s speech service. Review the transcript before asking.' : 'Voice recognition is not supported here; typing still works.'}</p>
         <div className="ai-compose-foot"><span>{question.length}/300</span><button className="primary-button ai-send" disabled={busy || !question.trim() || connection !== 'connected'}>{busy ? 'Checking facts…' : 'Ask ✦'}</button></div>
       </form>
       {error && <p className="fan-error" role="alert">{error}</p>}

@@ -16,6 +16,10 @@ import { createAIProvider } from './services/aiProvider.js';
 import { createChatService } from './services/chatService.js';
 import { createAskService } from './services/askService.js';
 import { createCommentaryService } from './services/commentaryService.js';
+import { InningsSummary } from './models/InningsSummary.js';
+import { PushSubscription } from './models/PushSubscription.js';
+import { createSummaryService } from './services/summaryService.js';
+import { createPushService, vapidConfig, createPushTransport } from './services/pushService.js';
 
 async function startServer() {
   const env = loadEnv();
@@ -36,6 +40,8 @@ async function startServer() {
       await User.createIndexes();
       await Prediction.createIndexes();
       await ChatMessage.createIndexes();
+      await InningsSummary.createIndexes();
+      await PushSubscription.createIndexes();
       await auth.seedAdmin(process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD);
     } catch (err) {
       console.error('[server] Failed to initialize match or indexes:', err?.name || 'Error');
@@ -55,8 +61,22 @@ async function startServer() {
   const commentary = createCommentaryService({ Template: CommentaryTemplate, ai, simulator, repository: deliveryRepository,
     publicBall: toPublicDelivery, broadcast });
   console.log(`[ai] Configured providers: ${ai.configured.map(p => `${p.provider}/${p.model}`).join(', ') || 'none'}`);
+  const summary = createSummaryService({ Summary: InningsSummary, ai, simulator, repository: deliveryRepository, publicBall: toPublicDelivery, broadcast });
+  const vapid = vapidConfig(process.env);
+  let sendNotification = null;
+  if (vapid) {
+    try {
+      const lib = await import('web-push');
+      const webpush = typeof lib.default?.generateRequestDetails === 'function' ? lib.default : lib;
+      if (typeof webpush.generateRequestDetails !== 'function') throw new Error('Unsupported web-push module');
+      sendNotification = createPushTransport(webpush);
+    }
+    catch { console.warn('[push] Web Push library unavailable; alerts disabled.'); }
+  }
+  const push = createPushService({ Subscription: PushSubscription, simulator, vapid, sendNotification });
+  console.log(`[push] Wicket alerts ${push.status().enabled ? 'enabled' : 'disabled (optional configuration)'}.`);
   const app = createApp({
-    auth, predictions, simulator, aiFeatures: { chat, ask, commentary, ai },
+    auth, predictions, simulator, aiFeatures: { chat, ask, commentary, ai }, bonuses: { summary, push },
     serveClient,
     getMatchState: () => simulator.getState(),
     getBallsSince: async (matchId, since) => (await deliveryRepository.findSince(matchId, since)).map(raw => commentary.decorate(toPublicDelivery(raw))),
@@ -73,6 +93,7 @@ async function startServer() {
   if (dbResult.connected) {
     predictions.start();
     await commentary.start(); // loads cached wording/recent facts, not an LLM call
+    push.start();
     await simulator.start();
   }
   server.listen(env.port, env.host, () => {
@@ -93,6 +114,8 @@ async function startServer() {
     await simulator.stop();
     await predictions.stop();
     await commentary.stop();
+    await push.stop();
+    await summary.stop();
     server.close(async () => {
       await disconnectDatabase();
       process.exit(0);

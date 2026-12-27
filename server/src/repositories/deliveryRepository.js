@@ -22,6 +22,12 @@ export function createDeliveryRepository(model = Delivery) {
       return fromDeliveryDocument(doc);
     },
 
+    async findLatestCompleted(matchId, through) {
+      const doc = await model.findOne({ m: matchId, s: { $lte: through }, ic: true })
+        .sort({ s: -1 }).lean();
+      return fromDeliveryDocument(doc);
+    },
+
     async findByCycle(matchId, cycle, startSeq, endSeq) {
       const filter = { m: matchId, c: cycle };
       if (Number.isSafeInteger(startSeq) && Number.isSafeInteger(endSeq)) {

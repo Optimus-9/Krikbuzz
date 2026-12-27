@@ -9,6 +9,7 @@ import { createMatchesRouter } from './routes/matches.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createFanMatchesRouter } from './routes/fanMatches.js';
 import { createAIMatchesRouter } from './routes/aiMatches.js';
+import { createBonusMatchesRouter } from './routes/bonusMatches.js';
 
 /**
  * Builds and configures the Express application.
@@ -19,6 +20,7 @@ export function createApp(options = {}) {
     predictions = null,
     simulator = null,
     aiFeatures = null,
+    bonuses = null,
     getHealthStatus = getDatabaseStatus,
     getMatchState = () => toPublicMatchState(createInitialMatchState()),
     getBallsSince = async () => [],
@@ -38,6 +40,7 @@ export function createApp(options = {}) {
     app.use('/api/matches', createFanMatchesRouter({ auth, predictions, simulator }));
   }
   if (auth && aiFeatures) app.use('/api/matches', createAIMatchesRouter({ auth, ...aiFeatures }));
+  if (auth && bonuses) app.use('/api/matches', createBonusMatchesRouter({ auth, ...bonuses }));
   app.use('/api/matches', createMatchesRouter({ getMatchState, getBallsSince }));
 
   // Keep unknown /api requests returning JSON rather than falling through to SPA HTML
